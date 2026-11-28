@@ -262,7 +262,7 @@ async function handleContact(request, env) {
 // ==========================================
 
 const SESSION_COOKIE = "psdawa_admin_session";
-const SESSION_DURATION = 8 * 60 * 60; // 8 hours
+const SESSION_DURATION = 1 * 60 * 60; // 8 hours
 
 const encoder = new TextEncoder();
 
@@ -413,20 +413,30 @@ function getCookie(request, name) {
 // SESSION COOKIE
 // ==========================================
 
+
 function sessionCookie(token) {
-    return (
-        `${SESSION_COOKIE}=${token}; ` +
-        `Path=/; HttpOnly; Secure; SameSite=Strict; ` +
-        `Max-Age=${SESSION_DURATION}`
-    );
+    return [
+        `${SESSION_COOKIE}=${token}`,
+        "Path=/",
+        "HttpOnly",
+        "Secure",
+        "SameSite=Strict",
+        `Max-Age=${SESSION_DURATION}`,
+    ].join("; ");
 }
 
 function clearSessionCookie() {
-    return (
-        `${SESSION_COOKIE}=; ` +
-        "Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
-    );
+    return [
+        `${SESSION_COOKIE}=`,
+        "Path=/",
+        "HttpOnly",
+        "Secure",
+        "SameSite=Strict",
+        "Max-Age=0",
+        "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+    ].join("; ");
 }
+
 
 // ==========================================
 // CONSTANT-TIME STRING COMPARISON

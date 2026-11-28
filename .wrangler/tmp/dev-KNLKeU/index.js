@@ -191,7 +191,7 @@ async function handleContact(request, env) {
 }
 __name(handleContact, "handleContact");
 var SESSION_COOKIE = "psdawa_admin_session";
-var SESSION_DURATION = 8 * 60 * 60;
+var SESSION_DURATION = 1 * 60 * 60;
 var encoder = new TextEncoder();
 function base64UrlEncode(bytes) {
   let binary = "";
@@ -284,11 +284,26 @@ function getCookie(request, name) {
 }
 __name(getCookie, "getCookie");
 function sessionCookie(token) {
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DURATION}`;
+  return [
+    `${SESSION_COOKIE}=${token}`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Strict",
+    `Max-Age=${SESSION_DURATION}`
+  ].join("; ");
 }
 __name(sessionCookie, "sessionCookie");
 function clearSessionCookie() {
-  return `${SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
+  return [
+    `${SESSION_COOKIE}=`,
+    "Path=/",
+    "HttpOnly",
+    "Secure",
+    "SameSite=Strict",
+    "Max-Age=0",
+    "Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+  ].join("; ");
 }
 __name(clearSessionCookie, "clearSessionCookie");
 function safeEqual(a, b) {

@@ -432,3 +432,60 @@
         padding: 18px 14px;
     }
 }
+
+
+/* Admin Authentication Loading */
+
+.admin-auth-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 20px;
+    background: #f1f5f9;
+}
+
+.admin-auth-loading-card {
+    width: 100%;
+    max-width: 380px;
+    padding: 40px 25px;
+    text-align: center;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 10px 35px rgba(15, 23, 42, 0.07);
+}
+
+    .admin-auth-loading-card > svg {
+        color: #1d4ed8;
+        margin-bottom: 15px;
+    }
+
+    .admin-auth-loading-card h4 {
+        color: #0f172a;
+        font-size: 18px;
+        font-weight: 700;
+        margin-bottom: 8px;
+    }
+
+    .admin-auth-loading-card p {
+        color: #64748b;
+        font-size: 13px;
+    }
+
+.admin-auth-spinner {
+    width: 30px;
+    height: 30px;
+    margin: 22px auto 0;
+    border: 3px solid #dbeafe;
+    border-top-color: #1d4ed8;
+    border-radius: 50%;
+    animation: adminSpin 0.8s linear infinite;
+}
+
+@keyframes adminSpin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+

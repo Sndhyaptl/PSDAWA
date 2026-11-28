@@ -110,9 +110,17 @@ const AdminLogin = () => {
             );
 
             if (result.success) {
-                navigate("/admin/dashboard", {
-                    replace: true,
-                });
+                const session = await checkAdminSession();
+
+                if (session.authenticated) {
+                    navigate("/admin/dashboard", {
+                        replace: true,
+                    });
+                } else {
+                    setServerError(
+                        "Login successful, but session could not be verified. Please try again."
+                    );
+                }
             } else {
                 setServerError(
                     result.message || "Invalid Login ID or password."
