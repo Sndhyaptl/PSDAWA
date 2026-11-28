@@ -604,6 +604,419 @@ function handleAdminLogout() {
     });
 }
 
+
+// ==========================================
+// MEMBERS STORAGE + VALIDATION
+// ==========================================
+
+const MEMBERS_FILE_KEY = "members/member.json";
+
+async function readMembers(env) {
+    if (!env.PSDAWA_STORAGE) {
+        throw new Error("R2 storage is not configured.");
+    }
+
+    const object = await env.PSDAWA_STORAGE.get(MEMBERS_FILE_KEY);
+
+    if (!object) {
+        return [];
+    }
+
+    const contents = await object.text();
+
+    if (!contents.trim()) {
+        return [];
+    }
+
+    const members = JSON.parse(contents);
+
+    if (!Array.isArray(members)) {
+        throw new Error("Members storage data is invalid.");
+    }
+
+    return members;
+}
+
+async function saveMembers(env, members) {
+    if (!env.PSDAWA_STORAGE) {
+        throw new Error("R2 storage is not configured.");
+    }
+
+    await env.PSDAWA_STORAGE.put(
+        MEMBERS_FILE_KEY,
+        JSON.stringify(members, null, 2),
+        {
+            httpMetadata: {
+                contentType: "application/json; charset=utf-8",
+                cacheControl: "no-store",
+            },
+        }
+    );
+}
+
+async function isMembersAdmin(request, env) {
+    const token = getCookie(request, SESSION_COOKIE);
+
+    return verifyAdminSession(token, env.ADMIN_SESSION_SECRET);
+}
+
+const validateMember = (data) => {
+    const errors = {};
+    const requiredFields = [
+        "memberId",
+        "nameHi",
+        "nameEn",
+        "designationHi",
+        "designationEn",
+        "districtHi",
+        "districtEn",
+        "phone",
+    ];
+
+    for (const field of requiredFields) {
+        if (typeof data[field] !== "string" || !data[field].trim()) {
+            errors[field] = `${field} is required.`;
+        } else if (data[field].trim().length > 150) {
+            errors[field] = `${field} must not exceed 150 characters.`;
+        }
+    }
+
+    const phone = typeof data.phone === "string" ? data.phone.trim() : "";
+    const email = typeof data.email === "string" ? data.email.trim() : "";
+
+    if (phone && !/^[6-9]\d{9}$/.test(phone)) {
+        errors.phone = "Please enter a valid 10-digit Indian mobile number.";
+    }
+
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        errors.email = "Please enter a valid email address.";
+    } else if (email.length > 150) {
+        errors.email = "Email must not exceed 150 characters.";
+    }
+
+    const optionalLimits = {
+        photo: 1000,
+        bioHi: 2000,
+        bioEn: 2000,
+        fatherName: 150,
+        block: 150,
+        gramPanchayat: 150,
+        joiningDate: 30,
+    };
+
+    for (const [field, limit] of Object.entries(optionalLimits)) {
+        if (
+            data[field] !== undefined &&
+            data[field] !== null &&
+            (typeof data[field] !== "string" || data[field].length > limit)
+        ) {
+            errors[field] = `${field} must be text and not exceed ${limit} characters.`;
+        }
+    }
+
+    if (
+        data.isActive !== undefined &&
+        typeof data.isActive !== "boolean"
+    ) {
+        errors.isActive = "isActive must be true or false.";
+    }
+
+    return errors;
+};
+
+function normalizeMember(data, id) {
+    return {
+        id,
+        memberId: data.memberId.trim(),
+        nameHi: data.nameHi.trim(),
+        nameEn: data.nameEn.trim(),
+        designationHi: data.designationHi.trim(),
+        designationEn: data.designationEn.trim(),
+        districtHi: data.districtHi.trim(),
+        districtEn: data.districtEn.trim(),
+        phone: data.phone.trim(),
+        photo: typeof data.photo === "string" ? data.photo.trim() : "",
+        bioHi: typeof data.bioHi === "string" ? data.bioHi.trim() : "",
+        bioEn: typeof data.bioEn === "string" ? data.bioEn.trim() : "",
+        fatherName: typeof data.fatherName === "string" ? data.fatherName.trim() : "",
+        email: typeof data.email === "string" ? data.email.trim() : "",
+        block: typeof data.block === "string" ? data.block.trim() : "",
+        gramPanchayat: typeof data.gramPanchayat === "string" ? data.gramPanchayat.trim() : "",
+        joiningDate: typeof data.joiningDate === "string" ? data.joiningDate.trim() : "",
+        isActive: data.isActive !== false,
+    };
+}
+
+async function readMemberRequestBody(request) {
+    const contentType = request.headers.get("Content-Type") || "";
+
+    if (!contentType.toLowerCase().includes("application/json")) {
+        return {
+            error: jsonResponse({
+                success: false,
+                message: "Content-Type must be application/json.",
+            }, 415),
+        };
+    }
+
+    const contentLength = Number(request.headers.get("Content-Length") || 0);
+
+    if (contentLength > MAX_BODY_SIZE) {
+        return {
+            error: jsonResponse({
+                success: false,
+                message: "Request body is too large.",
+            }, 413),
+        };
+    }
+
+    let rawBody;
+
+    try {
+        rawBody = await request.text();
+    } catch {
+        return {
+            error: jsonResponse({
+                success: false,
+                message: "Unable to read request body.",
+            }, 400),
+        };
+    }
+
+    if (new TextEncoder().encode(rawBody).length > MAX_BODY_SIZE) {
+        return {
+            error: jsonResponse({
+                success: false,
+                message: "Request body is too large.",
+            }, 413),
+        };
+    }
+
+    let data;
+
+    try {
+        data = JSON.parse(rawBody);
+    } catch {
+        return {
+            error: jsonResponse({
+                success: false,
+                message: "Invalid JSON request.",
+            }, 400),
+        };
+    }
+
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+        return {
+            error: jsonResponse({
+                success: false,
+                message: "Invalid request data.",
+            }, 400),
+        };
+    }
+
+    return { data };
+}
+
+// ==========================================
+// PUBLIC MEMBERS API
+// ==========================================
+
+async function handlePublicMembers(env) {
+    try {
+        const members = await readMembers(env);
+        const activeMembers = members.filter((member) => member.isActive === true);
+
+        return jsonResponse({
+            success: true,
+            members: activeMembers,
+        });
+    } catch (error) {
+        console.error("Public members read error:", error);
+
+        return jsonResponse({
+            success: false,
+            message: "Unable to load members.",
+        }, 500);
+    }
+}
+
+// ==========================================
+// ADMIN GET MEMBERS API
+// ==========================================
+
+async function handleAdminGetMembers(request, env) {
+    if (!(await isMembersAdmin(request, env))) {
+        return jsonResponse({
+            success: false,
+            message: "Unauthorized. Please login again.",
+        }, 401);
+    }
+
+    try {
+        const members = await readMembers(env);
+
+        return jsonResponse({
+            success: true,
+            members,
+        });
+    } catch (error) {
+        console.error("Admin members read error:", error);
+
+        return jsonResponse({
+            success: false,
+            message: "Unable to load members.",
+        }, 500);
+    }
+}
+
+// ==========================================
+// ADMIN ADD MEMBER API
+// ==========================================
+
+async function handleAddMember(request, env) {
+    if (!(await isMembersAdmin(request, env))) {
+        return jsonResponse({
+            success: false,
+            message: "Unauthorized. Please login again.",
+        }, 401);
+    }
+
+    const { data, error: bodyError } = await readMemberRequestBody(request);
+
+    if (bodyError) {
+        return bodyError;
+    }
+
+    const errors = validateMember(data);
+
+    if (Object.keys(errors).length > 0) {
+        return jsonResponse({
+            success: false,
+            message: "Please correct the submitted member information.",
+            errors,
+        }, 400);
+    }
+
+    try {
+        const members = await readMembers(env);
+        const normalizedMemberId = data.memberId.trim().toLowerCase();
+
+        const duplicate = members.some(
+            (member) =>
+                String(member.memberId || "").trim().toLowerCase() === normalizedMemberId
+        );
+
+        if (duplicate) {
+            return jsonResponse({
+                success: false,
+                message: "This Member ID already exists.",
+                errors: { memberId: "Member ID already exists." },
+            }, 409);
+        }
+
+        const nextId = members.reduce((maximum, member) => {
+            const currentId = Number(member.id);
+            return Number.isFinite(currentId) ? Math.max(maximum, currentId) : maximum;
+        }, 0) + 1;
+
+        const newMember = normalizeMember(data, nextId);
+        members.push(newMember);
+
+        await saveMembers(env, members);
+
+        return jsonResponse({
+            success: true,
+            message: "Member added successfully.",
+            member: newMember,
+            members,
+        }, 201);
+    } catch (error) {
+        console.error("Add member storage error:", error);
+
+        return jsonResponse({
+            success: false,
+            message: "Unable to save member. Please try again later.",
+        }, 500);
+    }
+}
+
+// ==========================================
+// ADMIN UPDATE MEMBER API
+// ==========================================
+
+async function handleUpdateMember(request, env, memberId) {
+    if (!(await isMembersAdmin(request, env))) {
+        return jsonResponse({
+            success: false,
+            message: "Unauthorized. Please login again.",
+        }, 401);
+    }
+
+    const { data, error: bodyError } = await readMemberRequestBody(request);
+
+    if (bodyError) {
+        return bodyError;
+    }
+
+    const errors = validateMember(data);
+
+    if (Object.keys(errors).length > 0) {
+        return jsonResponse({
+            success: false,
+            message: "Please correct the submitted member information.",
+            errors,
+        }, 400);
+    }
+
+    try {
+        const members = await readMembers(env);
+        const index = members.findIndex(
+            (member) => String(member.id) === String(memberId)
+        );
+
+        if (index === -1) {
+            return jsonResponse({
+                success: false,
+                message: "Member not found.",
+            }, 404);
+        }
+
+        const normalizedMemberId = data.memberId.trim().toLowerCase();
+        const duplicate = members.some(
+            (member, memberIndex) =>
+                memberIndex !== index &&
+                String(member.memberId || "").trim().toLowerCase() === normalizedMemberId
+        );
+
+        if (duplicate) {
+            return jsonResponse({
+                success: false,
+                message: "This Member ID already exists.",
+                errors: { memberId: "Member ID already exists." },
+            }, 409);
+        }
+
+        const updatedMember = normalizeMember(data, members[index].id);
+        members[index] = updatedMember;
+
+        await saveMembers(env, members);
+
+        return jsonResponse({
+            success: true,
+            message: "Member updated successfully.",
+            member: updatedMember,
+            members,
+        });
+    } catch (error) {
+        console.error("Update member storage error:", error);
+
+        return jsonResponse({
+            success: false,
+            message: "Unable to update member. Please try again later.",
+        }, 500);
+    }
+}
+
 // ==========================================
 // MAIN WORKER ROUTER
 // ==========================================
@@ -690,6 +1103,61 @@ export default {
             }
 
             return handleAdminLogout();
+        }
+
+        // ======================================
+        // PUBLIC MEMBERS API
+        // ======================================
+
+        if (pathname === "/api/members") {
+            if (request.method !== "GET") {
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
+            }
+
+            return handlePublicMembers(env);
+        }
+
+        // ======================================
+        // ADMIN MEMBERS API
+        // ======================================
+
+        if (pathname === "/api/admin/members") {
+            if (request.method === "GET") {
+                return handleAdminGetMembers(request, env);
+            }
+
+            if (request.method === "POST") {
+                return handleAddMember(request, env);
+            }
+
+            return jsonResponse({
+                success: false,
+                message: "Method not allowed.",
+            }, 405);
+        }
+
+        // ======================================
+        // ADMIN UPDATE MEMBER API
+        // ======================================
+
+        const updateMemberMatch = pathname.match(/^\/api\/admin\/members\/([^/]+)$/);
+
+        if (updateMemberMatch) {
+            if (request.method !== "PUT") {
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
+            }
+
+            return handleUpdateMember(
+                request,
+                env,
+                decodeURIComponent(updateMemberMatch[1])
+            );
         }
 
         // ======================================
