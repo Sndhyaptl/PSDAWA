@@ -36,6 +36,7 @@ function ProtectedRoute({ children }) {
             }
         };
 
+
         verifySession();
 
         return () => {
