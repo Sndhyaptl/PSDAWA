@@ -3,6 +3,7 @@ import {
     BrowserRouter,
     Routes,
     Route,
+    Outlet,
     Navigate
 } from "react-router-dom";
 
@@ -22,6 +23,7 @@ import DigitalIdCard from "./pages/public/DigitalIdCard";
 import Gallery from "./pages/public/Gallery";
 import Contact from "./pages/public/Contact";
 import HelpDeskPage from "./pages/public/HelpDesk";
+import ScrollToTop from "./components/ScrollToTop";
 
 // Admin Pages
 import Dashboard from "./pages/admin/Dashboard";
@@ -100,9 +102,10 @@ function AppRoutes() {
 
     return (
         <>
+            {/* Scroll to top whenever URL changes */}
+            <ScrollToTop />
 
             <Routes>
-
                 {/* =====================================
                     PUBLIC WEBSITE
                 ===================================== */}
