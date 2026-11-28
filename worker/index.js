@@ -107,7 +107,6 @@ const validateContact = (data) => {
 
 async function handleContact(request, env) {
 
-    // Check R2 binding
     if (!env.PSDAWA_STORAGE) {
         return jsonResponse({
             success: false,
@@ -115,7 +114,6 @@ async function handleContact(request, env) {
         }, 500);
     }
 
-    // Validate content type
     const contentType = request.headers.get("Content-Type") || "";
 
     if (!contentType.toLowerCase().includes("application/json")) {
@@ -125,7 +123,6 @@ async function handleContact(request, env) {
         }, 415);
     }
 
-    // Check declared request size
     const contentLength = Number(
         request.headers.get("Content-Length") || 0
     );
@@ -137,7 +134,6 @@ async function handleContact(request, env) {
         }, 413);
     }
 
-    // Read request body
     let rawBody;
 
     try {
@@ -149,7 +145,6 @@ async function handleContact(request, env) {
         }, 400);
     }
 
-    // Check actual request size
     const actualSize = new TextEncoder().encode(rawBody).length;
 
     if (actualSize > MAX_BODY_SIZE) {
@@ -159,7 +154,6 @@ async function handleContact(request, env) {
         }, 413);
     }
 
-    // Parse JSON
     let data;
 
     try {
@@ -192,7 +186,6 @@ async function handleContact(request, env) {
         }, 201);
     }
 
-    // Validate submitted fields
     const { errors, cleanedData } = validateContact(data);
 
     if (Object.keys(errors).length > 0) {
@@ -203,17 +196,14 @@ async function handleContact(request, env) {
         }, 400);
     }
 
-    // Generate unique ID and timestamp
     const id = crypto.randomUUID();
     const submittedAt = new Date().toISOString();
 
-    // Organize R2 objects by Indian calendar date
     const { year, month, day } = getIndiaDate();
 
     const objectKey =
         `contact-messages/${year}/${month}/${day}/${id}.json`;
 
-    // Prepare stored record
     const contactRecord = {
         id,
         ...cleanedData,
@@ -222,7 +212,6 @@ async function handleContact(request, env) {
     };
 
     try {
-        // Save one JSON file per contact submission
         await env.PSDAWA_STORAGE.put(
             objectKey,
             JSON.stringify(contactRecord, null, 2),
@@ -262,7 +251,7 @@ async function handleContact(request, env) {
 // ==========================================
 
 const SESSION_COOKIE = "psdawa_admin_session";
-const SESSION_DURATION = 1 * 60 * 60; // 8 hours
+const SESSION_DURATION = 1 * 60 * 60; // 1 hour
 
 const encoder = new TextEncoder();
 
@@ -413,7 +402,6 @@ function getCookie(request, name) {
 // SESSION COOKIE
 // ==========================================
 
-
 function sessionCookie(token) {
     return [
         `${SESSION_COOKIE}=${token}`,
@@ -436,7 +424,6 @@ function clearSessionCookie() {
         "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
     ].join("; ");
 }
-
 
 // ==========================================
 // CONSTANT-TIME STRING COMPARISON
@@ -465,7 +452,6 @@ function safeEqual(a, b) {
 
 async function handleAdminLogin(request, env) {
 
-    // Check configured secrets
     if (
         !env.ADMIN_LOGIN_ID ||
         !env.ADMIN_PASSWORD ||
@@ -477,7 +463,6 @@ async function handleAdminLogin(request, env) {
         }, 500);
     }
 
-    // Check request origin
     const origin = request.headers.get("Origin");
 
     if (origin && origin !== new URL(request.url).origin) {
@@ -487,7 +472,6 @@ async function handleAdminLogin(request, env) {
         }, 403);
     }
 
-    // Validate content type
     const contentType = request.headers.get("Content-Type") || "";
 
     if (!contentType.toLowerCase().includes("application/json")) {
@@ -497,7 +481,6 @@ async function handleAdminLogin(request, env) {
         }, 415);
     }
 
-    // Check request size
     const contentLength = Number(
         request.headers.get("Content-Length") || 0
     );
@@ -548,7 +531,6 @@ async function handleAdminLogin(request, env) {
             }, 400);
         }
 
-        // Verify credentials
         const validLogin =
             safeEqual(loginId, env.ADMIN_LOGIN_ID) &&
             safeEqual(password, env.ADMIN_PASSWORD);
@@ -560,7 +542,6 @@ async function handleAdminLogin(request, env) {
             }, 401);
         }
 
-        // Create signed session
         const token = await createAdminSession(
             env.ADMIN_SESSION_SECRET
         );
@@ -614,6 +595,108 @@ function handleAdminLogout() {
     });
 }
 
+// ==========================================
+// ADMIN GET CONTACT MESSAGES API
+// ==========================================
+
+async function handleAdminContactMessages(request, env) {
+
+    // Verify admin session
+    const token = getCookie(request, SESSION_COOKIE);
+
+    const authenticated = await verifyAdminSession(
+        token,
+        env.ADMIN_SESSION_SECRET
+    );
+
+    if (!authenticated) {
+        return jsonResponse({
+            success: false,
+            message: "Unauthorized. Please login again.",
+        }, 401);
+    }
+
+    if (!env.PSDAWA_STORAGE) {
+        return jsonResponse({
+            success: false,
+            message: "R2 storage is not configured.",
+        }, 500);
+    }
+
+    try {
+        const url = new URL(request.url);
+        const cursor = url.searchParams.get("cursor");
+
+        const listed = await env.PSDAWA_STORAGE.list({
+            prefix: "contact-messages/",
+            limit: 100,
+            ...(cursor ? { cursor } : {}),
+        });
+
+        const messages = await Promise.all(
+            listed.objects.map(async (object) => {
+                try {
+                    const storedObject =
+                        await env.PSDAWA_STORAGE.get(object.key);
+
+                    if (!storedObject) {
+                        return null;
+                    }
+
+                    const record = await storedObject.json();
+
+                    if (
+                        !record ||
+                        typeof record !== "object" ||
+                        Array.isArray(record) ||
+                        !record.id
+                    ) {
+                        return null;
+                    }
+
+                    return record;
+
+                } catch (error) {
+                    console.error(
+                        "Contact record read error:",
+                        object.key,
+                        error
+                    );
+
+                    return null;
+                }
+            })
+        );
+
+        const validMessages = messages.filter(Boolean);
+
+        validMessages.sort((a, b) => {
+            return (
+                new Date(b.submittedAt).getTime() -
+                new Date(a.submittedAt).getTime()
+            );
+        });
+
+        return jsonResponse({
+            success: true,
+            message: "Contact messages loaded successfully.",
+            data: validMessages,
+            cursor: listed.truncated ? listed.cursor : null,
+            count: validMessages.length,
+        });
+
+    } catch (error) {
+        console.error(
+            "Admin contact messages API error:",
+            error
+        );
+
+        return jsonResponse({
+            success: false,
+            message: "Unable to retrieve contact messages.",
+        }, 500);
+    }
+}
 
 // ==========================================
 // MEMBERS STORAGE + VALIDATION
@@ -672,6 +755,7 @@ async function isMembersAdmin(request, env) {
 
 const validateMember = (data) => {
     const errors = {};
+
     const requiredFields = [
         "memberId",
         "nameHi",
@@ -834,12 +918,16 @@ async function readMemberRequestBody(request) {
 async function handlePublicMembers(env) {
     try {
         const members = await readMembers(env);
-        const activeMembers = members.filter((member) => member.isActive === true);
+
+        const activeMembers = members.filter(
+            (member) => member.isActive === true
+        );
 
         return jsonResponse({
             success: true,
             members: activeMembers,
         });
+
     } catch (error) {
         console.error("Public members read error:", error);
 
@@ -869,6 +957,7 @@ async function handleAdminGetMembers(request, env) {
             success: true,
             members,
         });
+
     } catch (error) {
         console.error("Admin members read error:", error);
 
@@ -909,6 +998,7 @@ async function handleAddMember(request, env) {
 
     try {
         const members = await readMembers(env);
+
         const normalizedMemberId = data.memberId.trim().toLowerCase();
 
         const duplicate = members.some(
@@ -920,16 +1010,22 @@ async function handleAddMember(request, env) {
             return jsonResponse({
                 success: false,
                 message: "This Member ID already exists.",
-                errors: { memberId: "Member ID already exists." },
+                errors: {
+                    memberId: "Member ID already exists.",
+                },
             }, 409);
         }
 
         const nextId = members.reduce((maximum, member) => {
             const currentId = Number(member.id);
-            return Number.isFinite(currentId) ? Math.max(maximum, currentId) : maximum;
+
+            return Number.isFinite(currentId)
+                ? Math.max(maximum, currentId)
+                : maximum;
         }, 0) + 1;
 
         const newMember = normalizeMember(data, nextId);
+
         members.push(newMember);
 
         await saveMembers(env, members);
@@ -940,6 +1036,7 @@ async function handleAddMember(request, env) {
             member: newMember,
             members,
         }, 201);
+
     } catch (error) {
         console.error("Add member storage error:", error);
 
@@ -980,6 +1077,7 @@ async function handleUpdateMember(request, env, memberId) {
 
     try {
         const members = await readMembers(env);
+
         const index = members.findIndex(
             (member) => String(member.id) === String(memberId)
         );
@@ -992,6 +1090,7 @@ async function handleUpdateMember(request, env, memberId) {
         }
 
         const normalizedMemberId = data.memberId.trim().toLowerCase();
+
         const duplicate = members.some(
             (member, memberIndex) =>
                 memberIndex !== index &&
@@ -1002,11 +1101,17 @@ async function handleUpdateMember(request, env, memberId) {
             return jsonResponse({
                 success: false,
                 message: "This Member ID already exists.",
-                errors: { memberId: "Member ID already exists." },
+                errors: {
+                    memberId: "Member ID already exists.",
+                },
             }, 409);
         }
 
-        const updatedMember = normalizeMember(data, members[index].id);
+        const updatedMember = normalizeMember(
+            data,
+            members[index].id
+        );
+
         members[index] = updatedMember;
 
         await saveMembers(env, members);
@@ -1017,6 +1122,7 @@ async function handleUpdateMember(request, env, memberId) {
             member: updatedMember,
             members,
         });
+
     } catch (error) {
         console.error("Update member storage error:", error);
 
@@ -1033,6 +1139,7 @@ async function handleUpdateMember(request, env, memberId) {
 
 export default {
     async fetch(request, env) {
+
         const url = new URL(request.url);
         const pathname = url.pathname;
 
@@ -1116,6 +1223,21 @@ export default {
         }
 
         // ======================================
+        // ADMIN CONTACT MESSAGES API
+        // ======================================
+
+        if (pathname === "/api/admin/contact-messages") {
+            if (request.method !== "GET") {
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
+            }
+
+            return handleAdminContactMessages(request, env);
+        }
+
+        // ======================================
         // PUBLIC MEMBERS API
         // ======================================
 
@@ -1135,6 +1257,7 @@ export default {
         // ======================================
 
         if (pathname === "/api/admin/members") {
+
             if (request.method === "GET") {
                 return handleAdminGetMembers(request, env);
             }
@@ -1153,7 +1276,9 @@ export default {
         // ADMIN UPDATE MEMBER API
         // ======================================
 
-        const updateMemberMatch = pathname.match(/^\/api\/admin\/members\/([^/]+)$/);
+        const updateMemberMatch = pathname.match(
+            /^\/api\/admin\/members\/([^/]+)$/
+        );
 
         if (updateMemberMatch) {
             if (request.method !== "PUT") {

@@ -11,6 +11,7 @@ import {
     MapPin,
     LogOut,
     Menu,
+    Mail,
     X,
     ShieldCheck,
     ChevronRight,
@@ -47,6 +48,12 @@ function AdminLayout() {
             titleHi: "कार्यकारिणी",
             path: "/admin/committees",
             icon: UserCheck
+        },
+        {
+            title: "Contact Queries",
+            titleHi: "संपर्क संदेश",
+            path: "/admin/contact-messages",
+            icon: Mail
         },
         {
             title: "Notices",

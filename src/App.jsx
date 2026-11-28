@@ -1,13 +1,16 @@
+
 import {
     BrowserRouter,
     Routes,
     Route,
-    Outlet,
     Navigate
 } from "react-router-dom";
 
+// Layouts
 import MainLayout from "./layouts/MainLayout";
 import AdminLayout from "./layouts/AdminLayout";
+
+// Public Pages
 import Home from "./pages/public/Home";
 import About from "./pages/public/About";
 import StateCommittee from "./pages/public/StateCommittee";
@@ -18,19 +21,26 @@ import Membership from "./pages/public/Membership";
 import DigitalIdCard from "./pages/public/DigitalIdCard";
 import Gallery from "./pages/public/Gallery";
 import Contact from "./pages/public/Contact";
+import HelpDeskPage from "./pages/public/HelpDesk";
+
+// Admin Pages
 import Dashboard from "./pages/admin/Dashboard";
 import Members from "./pages/admin/Members";
-import HelpDeskc from "./components/HelpDesk";
-import HelpDeskPage from "./pages/public/HelpDesk";
+import ContactMessages from "./pages/admin/ContactMessages";
 import AdminLogin from "./pages/admin/AdminLogin";
 
-
-
+// Components
 import ProtectedRoute from "./components/ProtectedRoute";
+import HelpDeskc from "./components/HelpDesk";
 import PageBanner from "./components/PageBanner";
 
+// Hooks
 import { useLanguage } from "./hooks/useLanguage";
 
+
+/* =========================================
+   PLACEHOLDER PAGE
+========================================= */
 
 function PlaceholderPage({ title, titleEn }) {
     const { language } = useLanguage();
@@ -61,114 +71,241 @@ function PlaceholderPage({ title, titleEn }) {
     );
 }
 
+
+/* =========================================
+   ADMIN PLACEHOLDER PAGE
+========================================= */
+
 function AdminDashboardPlaceholder() {
     return (
-        <div>
-            <h2>Admin Dashboard</h2>
-            <p>PSDAWA administration panel foundation.</p>
-            <p className="text-muted">
-                Dashboard functionality will be developed in Phase 4.
+        <div className="admin-placeholder-page">
+
+            <h2>Coming Soon</h2>
+
+            <p>
+                This PSDAWA administration module
+                will be developed in the upcoming phase.
             </p>
+
         </div>
     );
 }
 
+
+/* =========================================
+   APPLICATION ROUTES
+========================================= */
+
 function AppRoutes() {
 
     return (
-         <>
-        <Routes>
+        <>
 
-            {/* PUBLIC WEBSITE */}
+            <Routes>
 
-            <Route element={<MainLayout />}>
+                {/* =====================================
+                    PUBLIC WEBSITE
+                ===================================== */}
 
-                <Route path="/" element={<Home />} />
-                <Route path="/about" element={<About />} />
-                <Route path="/state-committee" element={<StateCommittee />} />
-                <Route path="/district-committee" element={<DistrictCommittee />} />
-                <Route path="/block-committee" element={<BlockCommittee />} />
-                <Route path="/notices" element={<Notices />} />               
-                <Route path="/membership" element={<Membership />} />
-                <Route path="/id-card" element={<DigitalIdCard />} />
-                <Route path="/gallery" element={<Gallery />} />
-                <Route path="/contact" element={<Contact />} />
-                <Route path="/help-desk" element={<HelpDeskPage />} />
+                <Route element={<MainLayout />}>
 
-            </Route>
+                    <Route
+                        path="/"
+                        element={<Home />}
+                    />
 
-            {/* ADMIN LOGIN */}
+                    <Route
+                        path="/about"
+                        element={<About />}
+                    />
 
-            <Route path="/admin/login" element={<AdminLogin />} />
+                    <Route
+                        path="/state-committee"
+                        element={<StateCommittee />}
+                    />
 
-            {/* PROTECTED DEMO ADMIN */}
+                    <Route
+                        path="/district-committee"
+                        element={<DistrictCommittee />}
+                    />
 
-            <Route
-                path="/admin"
-                element={
-                    <ProtectedRoute>
-                        <AdminLayout />
-                    </ProtectedRoute>
-                }
-            >
+                    <Route
+                        path="/block-committee"
+                        element={<BlockCommittee />}
+                    />
 
-                <Route path="/admin/dashboard" element={<Dashboard />} />
-                <Route path="/admin/members" element={<Members />} />
+                    <Route
+                        path="/notices"
+                        element={<Notices />}
+                    />
 
-                <Route
-                    path="dashboard"
-                    element={<AdminDashboardPlaceholder />}
-                />
+                    <Route
+                        path="/membership"
+                        element={<Membership />}
+                    />
 
-                <Route
-                    path="members"
-                    element={<AdminDashboardPlaceholder />}
-                />
+                    <Route
+                        path="/id-card"
+                        element={<DigitalIdCard />}
+                    />
 
-                <Route
-                    path="committees"
-                    element={<AdminDashboardPlaceholder />}
-                />
+                    <Route
+                        path="/gallery"
+                        element={<Gallery />}
+                    />
 
-                <Route
-                    path="notices"
-                    element={<AdminDashboardPlaceholder />}
-                />
+                    <Route
+                        path="/contact"
+                        element={<Contact />}
+                    />
 
-                <Route
-                    path="gallery"
-                    element={<AdminDashboardPlaceholder />}
-                />
+                    <Route
+                        path="/help-desk"
+                        element={<HelpDeskPage />}
+                    />
 
-                <Route
-                    path="memberships"
-                    element={<AdminDashboardPlaceholder />}
-                />
+                </Route>
 
-                <Route
-                    path="districts"
-                    element={<AdminDashboardPlaceholder />}
-                />
+
+                {/* =====================================
+                    ADMIN LOGIN
+                ===================================== */}
 
                 <Route
-                    path="blocks"
-                    element={<AdminDashboardPlaceholder />}
+                    path="/admin/login"
+                    element={<AdminLogin />}
                 />
 
-            </Route>
 
-            {/* FALLBACK */}
+                {/* =====================================
+                    PROTECTED ADMIN PORTAL
+                ===================================== */}
 
-            <Route
-                path="*"
-                element={<Navigate to="/" replace />}
-            />
+                <Route
+                    path="/admin"
+                    element={
+                        <ProtectedRoute>
+                            <AdminLayout />
+                        </ProtectedRoute>
+                    }
+                >
 
-        </Routes>
-        <HelpDeskc />
-         </>
+                    {/* Default Admin Route */}
+
+                    <Route
+                        index
+                        element={
+                            <Navigate
+                                to="dashboard"
+                                replace
+                            />
+                        }
+                    />
+
+
+                    {/* Dashboard */}
+
+                    <Route
+                        path="dashboard"
+                        element={<Dashboard />}
+                    />
+
+
+                    {/* Members */}
+
+                    <Route
+                        path="members"
+                        element={<Members />}
+                    />
+
+
+                    {/* Contact Queries */}
+
+                    <Route
+                        path="contact-messages"
+                        element={<ContactMessages />}
+                    />
+
+
+                    {/* Committees */}
+
+                    <Route
+                        path="committees"
+                        element={<AdminDashboardPlaceholder />}
+                    />
+
+
+                    {/* Notices */}
+
+                    <Route
+                        path="notices"
+                        element={<AdminDashboardPlaceholder />}
+                    />
+
+
+                    {/* Gallery */}
+
+                    <Route
+                        path="gallery"
+                        element={<AdminDashboardPlaceholder />}
+                    />
+
+
+                    {/* Memberships */}
+
+                    <Route
+                        path="memberships"
+                        element={<AdminDashboardPlaceholder />}
+                    />
+
+
+                    {/* Districts */}
+
+                    <Route
+                        path="districts"
+                        element={<AdminDashboardPlaceholder />}
+                    />
+
+
+                    {/* Blocks */}
+
+                    <Route
+                        path="blocks"
+                        element={<AdminDashboardPlaceholder />}
+                    />
+
+                </Route>
+
+
+                {/* =====================================
+                    FALLBACK ROUTE
+                ===================================== */}
+
+                <Route
+                    path="*"
+                    element={
+                        <Navigate
+                            to="/"
+                            replace
+                        />
+                    }
+                />
+
+            </Routes>
+
+
+            {/* GLOBAL HELP DESK */}
+
+            <HelpDeskc />
+
+        </>
     );
 }
+
+
+/* =========================================
+   MAIN APP
+========================================= */
 
 function App() {
 

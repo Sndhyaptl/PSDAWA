@@ -419,6 +419,77 @@ function handleAdminLogout() {
   });
 }
 __name(handleAdminLogout, "handleAdminLogout");
+async function handleAdminContactMessages(request, env) {
+  const token = getCookie(request, SESSION_COOKIE);
+  const authenticated = await verifyAdminSession(
+    token,
+    env.ADMIN_SESSION_SECRET
+  );
+  if (!authenticated) {
+    return jsonResponse({
+      success: false,
+      message: "Unauthorized. Please login again."
+    }, 401);
+  }
+  if (!env.PSDAWA_STORAGE) {
+    return jsonResponse({
+      success: false,
+      message: "R2 storage is not configured."
+    }, 500);
+  }
+  try {
+    const url = new URL(request.url);
+    const cursor = url.searchParams.get("cursor");
+    const listed = await env.PSDAWA_STORAGE.list({
+      prefix: "contact-messages/",
+      limit: 100,
+      ...cursor ? { cursor } : {}
+    });
+    const messages = await Promise.all(
+      listed.objects.map(async (object) => {
+        try {
+          const storedObject = await env.PSDAWA_STORAGE.get(object.key);
+          if (!storedObject) {
+            return null;
+          }
+          const record = await storedObject.json();
+          if (!record || typeof record !== "object" || Array.isArray(record) || !record.id) {
+            return null;
+          }
+          return record;
+        } catch (error) {
+          console.error(
+            "Contact record read error:",
+            object.key,
+            error
+          );
+          return null;
+        }
+      })
+    );
+    const validMessages = messages.filter(Boolean);
+    validMessages.sort((a, b) => {
+      return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
+    });
+    return jsonResponse({
+      success: true,
+      message: "Contact messages loaded successfully.",
+      data: validMessages,
+      cursor: listed.truncated ? listed.cursor : null,
+      count: validMessages.length
+    });
+  } catch (error) {
+    console.error(
+      "Admin contact messages API error:",
+      error
+    );
+    return jsonResponse({
+      success: false,
+      message: "Unable to retrieve contact messages."
+    }, 500);
+  }
+}
+__name(handleAdminContactMessages, "handleAdminContactMessages");
 var MEMBERS_FILE_KEY = "members/member.json";
 async function readMembers(env) {
   if (!env.PSDAWA_STORAGE) {
@@ -594,7 +665,9 @@ __name(readMemberRequestBody, "readMemberRequestBody");
 async function handlePublicMembers(env) {
   try {
     const members = await readMembers(env);
-    const activeMembers = members.filter((member) => member.isActive === true);
+    const activeMembers = members.filter(
+      (member) => member.isActive === true
+    );
     return jsonResponse({
       success: true,
       members: activeMembers
@@ -659,7 +732,9 @@ async function handleAddMember(request, env) {
       return jsonResponse({
         success: false,
         message: "This Member ID already exists.",
-        errors: { memberId: "Member ID already exists." }
+        errors: {
+          memberId: "Member ID already exists."
+        }
       }, 409);
     }
     const nextId = members.reduce((maximum, member) => {
@@ -722,10 +797,15 @@ async function handleUpdateMember(request, env, memberId) {
       return jsonResponse({
         success: false,
         message: "This Member ID already exists.",
-        errors: { memberId: "Member ID already exists." }
+        errors: {
+          memberId: "Member ID already exists."
+        }
       }, 409);
     }
-    const updatedMember = normalizeMember(data, members[index].id);
+    const updatedMember = normalizeMember(
+      data,
+      members[index].id
+    );
     members[index] = updatedMember;
     await saveMembers(env, members);
     return jsonResponse({
@@ -796,6 +876,15 @@ var worker_default = {
       }
       return handleAdminLogout();
     }
+    if (pathname === "/api/admin/contact-messages") {
+      if (request.method !== "GET") {
+        return jsonResponse({
+          success: false,
+          message: "Method not allowed."
+        }, 405);
+      }
+      return handleAdminContactMessages(request, env);
+    }
     if (pathname === "/api/members") {
       if (request.method !== "GET") {
         return jsonResponse({
@@ -817,7 +906,9 @@ var worker_default = {
         message: "Method not allowed."
       }, 405);
     }
-    const updateMemberMatch = pathname.match(/^\/api\/admin\/members\/([^/]+)$/);
+    const updateMemberMatch = pathname.match(
+      /^\/api\/admin\/members\/([^/]+)$/
+    );
     if (updateMemberMatch) {
       if (request.method !== "PUT") {
         return jsonResponse({
