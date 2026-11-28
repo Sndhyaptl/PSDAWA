@@ -12,7 +12,7 @@
   },
   "r2_buckets": [
     {
-      "binding": "PADAWA_STORAGE",
+      "binding": "PSDAWA_STORAGE",
       "bucket_name": "psdawa-storage"
     }
   ]

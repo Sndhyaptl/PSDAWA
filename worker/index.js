@@ -1,15 +1,24 @@
 
 const MAX_BODY_SIZE = 20 * 1024;
 
-const jsonResponse = (data, status = 200) => {
+// ==========================================
+// COMMON JSON RESPONSE
+// ==========================================
+
+const jsonResponse = (data, status = 200, extraHeaders = {}) => {
     return new Response(JSON.stringify(data), {
         status,
         headers: {
             "Content-Type": "application/json; charset=utf-8",
             "Cache-Control": "no-store",
+            ...extraHeaders,
         },
     });
 };
+
+// ==========================================
+// INDIA DATE
+// ==========================================
 
 const getIndiaDate = () => {
     const parts = new Intl.DateTimeFormat("en-CA", {
@@ -33,6 +42,10 @@ const getIndiaDate = () => {
         day: date.day,
     };
 };
+
+// ==========================================
+// CONTACT FORM VALIDATION
+// ==========================================
 
 const validateContact = (data) => {
     const errors = {};
@@ -88,29 +101,28 @@ const validateContact = (data) => {
     };
 };
 
+// ==========================================
+// CONTACT FORM API
+// ==========================================
+
 async function handleContact(request, env) {
+
     // Check R2 binding
-    if (!env.PADAWA_STORAGE) {
-        return jsonResponse(
-            {
-                success: false,
-                message: "R2 storage is not configured.",
-            },
-            500
-        );
+    if (!env.PSDAWA_STORAGE) {
+        return jsonResponse({
+            success: false,
+            message: "R2 storage is not configured.",
+        }, 500);
     }
 
     // Validate content type
     const contentType = request.headers.get("Content-Type") || "";
 
     if (!contentType.toLowerCase().includes("application/json")) {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Content-Type must be application/json.",
-            },
-            415
-        );
+        return jsonResponse({
+            success: false,
+            message: "Content-Type must be application/json.",
+        }, 415);
     }
 
     // Check declared request size
@@ -119,13 +131,10 @@ async function handleContact(request, env) {
     );
 
     if (contentLength > MAX_BODY_SIZE) {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Request body is too large.",
-            },
-            413
-        );
+        return jsonResponse({
+            success: false,
+            message: "Request body is too large.",
+        }, 413);
     }
 
     // Read request body
@@ -134,26 +143,20 @@ async function handleContact(request, env) {
     try {
         rawBody = await request.text();
     } catch {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Unable to read request body.",
-            },
-            400
-        );
+        return jsonResponse({
+            success: false,
+            message: "Unable to read request body.",
+        }, 400);
     }
 
     // Check actual request size
     const actualSize = new TextEncoder().encode(rawBody).length;
 
     if (actualSize > MAX_BODY_SIZE) {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Request body is too large.",
-            },
-            413
-        );
+        return jsonResponse({
+            success: false,
+            message: "Request body is too large.",
+        }, 413);
     }
 
     // Parse JSON
@@ -162,58 +165,45 @@ async function handleContact(request, env) {
     try {
         data = JSON.parse(rawBody);
     } catch {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Invalid JSON request.",
-            },
-            400
-        );
+        return jsonResponse({
+            success: false,
+            message: "Invalid JSON request.",
+        }, 400);
     }
 
     if (!data || typeof data !== "object" || Array.isArray(data)) {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Invalid request data.",
-            },
-            400
-        );
+        return jsonResponse({
+            success: false,
+            message: "Invalid request data.",
+        }, 400);
     }
 
     // Honeypot spam protection
-    // Return a generic success response without saving the message.
     if (
         typeof data.website === "string" &&
         data.website.trim() !== ""
     ) {
-        return jsonResponse(
-            {
-                success: true,
-                message: "Your message has been submitted successfully.",
-                data: {
-                    id: crypto.randomUUID(),
-                },
+        return jsonResponse({
+            success: true,
+            message: "Your message has been submitted successfully.",
+            data: {
+                id: crypto.randomUUID(),
             },
-            201
-        );
+        }, 201);
     }
 
     // Validate submitted fields
     const { errors, cleanedData } = validateContact(data);
 
     if (Object.keys(errors).length > 0) {
-        return jsonResponse(
-            {
-                success: false,
-                message: "Please correct the submitted information.",
-                errors,
-            },
-            400
-        );
+        return jsonResponse({
+            success: false,
+            message: "Please correct the submitted information.",
+            errors,
+        }, 400);
     }
 
-    // Generate unique message ID and timestamp
+    // Generate unique ID and timestamp
     const id = crypto.randomUUID();
     const submittedAt = new Date().toISOString();
 
@@ -233,7 +223,7 @@ async function handleContact(request, env) {
 
     try {
         // Save one JSON file per contact submission
-        await env.PADAWA_STORAGE.put(
+        await env.PSDAWA_STORAGE.put(
             objectKey,
             JSON.stringify(contactRecord, null, 2),
             {
@@ -248,87 +238,482 @@ async function handleContact(request, env) {
             }
         );
 
-        return jsonResponse(
-            {
-                success: true,
-                message: "Your message has been submitted successfully.",
-                data: {
-                    id,
-                    submittedAt,
-                },
+        return jsonResponse({
+            success: true,
+            message: "Your message has been submitted successfully.",
+            data: {
+                id,
+                submittedAt,
             },
-            201
-        );
+        }, 201);
+
     } catch (error) {
         console.error("R2 contact message storage error:", error);
 
-        return jsonResponse(
-            {
-                success: false,
-                message: "Unable to save your message. Please try again later.",
-            },
-            500
-        );
+        return jsonResponse({
+            success: false,
+            message: "Unable to save your message. Please try again later.",
+        }, 500);
     }
 }
+
+// ==========================================
+// ADMIN AUTHENTICATION CONFIGURATION
+// ==========================================
+
+const SESSION_COOKIE = "psdawa_admin_session";
+const SESSION_DURATION = 8 * 60 * 60; // 8 hours
+
+const encoder = new TextEncoder();
+
+// ==========================================
+// BASE64 URL ENCODING
+// ==========================================
+
+function base64UrlEncode(bytes) {
+    let binary = "";
+
+    for (const byte of bytes) {
+        binary += String.fromCharCode(byte);
+    }
+
+    return btoa(binary)
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=+$/g, "");
+}
+
+function base64UrlDecode(value) {
+    const base64 = value
+        .replace(/-/g, "+")
+        .replace(/_/g, "/");
+
+    const padded = base64.padEnd(
+        Math.ceil(base64.length / 4) * 4,
+        "="
+    );
+
+    const binary = atob(padded);
+
+    return Uint8Array.from(binary, (char) =>
+        char.charCodeAt(0)
+    );
+}
+
+// ==========================================
+// SESSION SIGNING KEY
+// ==========================================
+
+async function getSigningKey(secret) {
+    return crypto.subtle.importKey(
+        "raw",
+        encoder.encode(secret),
+        {
+            name: "HMAC",
+            hash: "SHA-256",
+        },
+        false,
+        ["sign", "verify"]
+    );
+}
+
+// ==========================================
+// CREATE ADMIN SESSION
+// ==========================================
+
+async function createAdminSession(secret) {
+    const payload = {
+        role: "admin",
+        exp: Math.floor(Date.now() / 1000) + SESSION_DURATION,
+    };
+
+    const payloadEncoded = base64UrlEncode(
+        encoder.encode(JSON.stringify(payload))
+    );
+
+    const key = await getSigningKey(secret);
+
+    const signature = await crypto.subtle.sign(
+        "HMAC",
+        key,
+        encoder.encode(payloadEncoded)
+    );
+
+    return `${payloadEncoded}.${base64UrlEncode(
+        new Uint8Array(signature)
+    )}`;
+}
+
+// ==========================================
+// VERIFY ADMIN SESSION
+// ==========================================
+
+async function verifyAdminSession(token, secret) {
+    try {
+        if (!token || !secret) {
+            return false;
+        }
+
+        const parts = token.split(".");
+
+        if (parts.length !== 2) {
+            return false;
+        }
+
+        const [payloadEncoded, signatureEncoded] = parts;
+
+        const key = await getSigningKey(secret);
+
+        const validSignature = await crypto.subtle.verify(
+            "HMAC",
+            key,
+            base64UrlDecode(signatureEncoded),
+            encoder.encode(payloadEncoded)
+        );
+
+        if (!validSignature) {
+            return false;
+        }
+
+        const payload = JSON.parse(
+            new TextDecoder().decode(
+                base64UrlDecode(payloadEncoded)
+            )
+        );
+
+        return (
+            payload.role === "admin" &&
+            Number.isInteger(payload.exp) &&
+            payload.exp > Math.floor(Date.now() / 1000)
+        );
+
+    } catch {
+        return false;
+    }
+}
+
+// ==========================================
+// GET COOKIE
+// ==========================================
+
+function getCookie(request, name) {
+    const cookieHeader = request.headers.get("Cookie") || "";
+
+    const cookie = cookieHeader
+        .split(";")
+        .map((item) => item.trim())
+        .find((item) => item.startsWith(`${name}=`));
+
+    return cookie
+        ? cookie.substring(name.length + 1)
+        : null;
+}
+
+// ==========================================
+// SESSION COOKIE
+// ==========================================
+
+function sessionCookie(token) {
+    return (
+        `${SESSION_COOKIE}=${token}; ` +
+        `Path=/; HttpOnly; Secure; SameSite=Strict; ` +
+        `Max-Age=${SESSION_DURATION}`
+    );
+}
+
+function clearSessionCookie() {
+    return (
+        `${SESSION_COOKIE}=; ` +
+        "Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0"
+    );
+}
+
+// ==========================================
+// CONSTANT-TIME STRING COMPARISON
+// ==========================================
+
+function safeEqual(a, b) {
+    const left = encoder.encode(a);
+    const right = encoder.encode(b);
+
+    if (left.length !== right.length) {
+        return false;
+    }
+
+    let difference = 0;
+
+    for (let i = 0; i < left.length; i++) {
+        difference |= left[i] ^ right[i];
+    }
+
+    return difference === 0;
+}
+
+// ==========================================
+// ADMIN LOGIN API
+// ==========================================
+
+async function handleAdminLogin(request, env) {
+
+    // Check configured secrets
+    if (
+        !env.ADMIN_LOGIN_ID ||
+        !env.ADMIN_PASSWORD ||
+        !env.ADMIN_SESSION_SECRET
+    ) {
+        return jsonResponse({
+            success: false,
+            message: "Admin authentication is not configured.",
+        }, 500);
+    }
+
+    // Check request origin
+    const origin = request.headers.get("Origin");
+
+    if (origin && origin !== new URL(request.url).origin) {
+        return jsonResponse({
+            success: false,
+            message: "Invalid request origin.",
+        }, 403);
+    }
+
+    // Validate content type
+    const contentType = request.headers.get("Content-Type") || "";
+
+    if (!contentType.toLowerCase().includes("application/json")) {
+        return jsonResponse({
+            success: false,
+            message: "Content-Type must be application/json.",
+        }, 415);
+    }
+
+    // Check request size
+    const contentLength = Number(
+        request.headers.get("Content-Length") || 0
+    );
+
+    if (contentLength > 4096) {
+        return jsonResponse({
+            success: false,
+            message: "Request body is too large.",
+        }, 413);
+    }
+
+    try {
+        const rawBody = await request.text();
+
+        if (new TextEncoder().encode(rawBody).length > 4096) {
+            return jsonResponse({
+                success: false,
+                message: "Request body is too large.",
+            }, 413);
+        }
+
+        const data = JSON.parse(rawBody);
+
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+            return jsonResponse({
+                success: false,
+                message: "Invalid request data.",
+            }, 400);
+        }
+
+        const loginId = typeof data.loginId === "string"
+            ? data.loginId.trim()
+            : "";
+
+        const password = typeof data.password === "string"
+            ? data.password
+            : "";
+
+        if (
+            !loginId ||
+            !password ||
+            loginId.length > 150 ||
+            password.length > 256
+        ) {
+            return jsonResponse({
+                success: false,
+                message: "Please enter a valid Login ID and password.",
+            }, 400);
+        }
+
+        // Verify credentials
+        const validLogin =
+            safeEqual(loginId, env.ADMIN_LOGIN_ID) &&
+            safeEqual(password, env.ADMIN_PASSWORD);
+
+        if (!validLogin) {
+            return jsonResponse({
+                success: false,
+                message: "Invalid Login ID or password.",
+            }, 401);
+        }
+
+        // Create signed session
+        const token = await createAdminSession(
+            env.ADMIN_SESSION_SECRET
+        );
+
+        return jsonResponse(
+            { success: true, message: "Login successful." },
+            200,
+            {
+                "Set-Cookie": sessionCookie(token),
+            }
+        );
+
+    } catch (error) {
+        console.error("Admin login error:", error);
+
+        return jsonResponse({
+            success: false,
+            message: "Unable to process login request.",
+        }, 400);
+    }
+}
+
+// ==========================================
+// CHECK ADMIN SESSION API
+// ==========================================
+
+async function handleAdminSession(request, env) {
+    const token = getCookie(request, SESSION_COOKIE);
+
+    const authenticated = await verifyAdminSession(
+        token,
+        env.ADMIN_SESSION_SECRET
+    );
+
+    return jsonResponse({
+        success: true,
+        authenticated,
+    });
+}
+
+// ==========================================
+// ADMIN LOGOUT API
+// ==========================================
+
+function handleAdminLogout() {
+    return jsonResponse({
+        success: true,
+        message: "Logged out successfully.",
+    }, 200, {
+        "Set-Cookie": clearSessionCookie(),
+    });
+}
+
+// ==========================================
+// MAIN WORKER ROUTER
+// ==========================================
 
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         const pathname = url.pathname;
 
-        // API health check
+        // ======================================
+        // API HEALTH CHECK
+        // ======================================
+
         if (pathname === "/api/health") {
             if (request.method !== "GET") {
-                return jsonResponse(
-                    {
-                        success: false,
-                        message: "Method not allowed.",
-                    },
-                    405
-                );
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
             }
 
             return jsonResponse({
                 success: true,
                 message: "PSDAWA API is running.",
-                storageConfigured: Boolean(env.PADAWA_STORAGE),
+                storageConfigured: Boolean(env.PSDAWA_STORAGE),
             });
         }
 
-        // Contact form API
+        // ======================================
+        // CONTACT FORM API
+        // ======================================
+
         if (pathname === "/api/contact") {
             if (request.method !== "POST") {
-                return jsonResponse(
-                    {
-                        success: false,
-                        message: "Method not allowed.",
-                    },
-                    405
-                );
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
             }
 
             return handleContact(request, env);
         }
 
-        // Unknown API endpoint
-        if (pathname.startsWith("/api/")) {
-            return jsonResponse(
-                {
+        // ======================================
+        // ADMIN LOGIN API
+        // ======================================
+
+        if (pathname === "/api/admin/login") {
+            if (request.method !== "POST") {
+                return jsonResponse({
                     success: false,
-                    message: "API endpoint not found.",
-                },
-                404
-            );
+                    message: "Method not allowed.",
+                }, 405);
+            }
+
+            return handleAdminLogin(request, env);
         }
 
-        // Serve React/Vite static assets
+        // ======================================
+        // ADMIN SESSION API
+        // ======================================
+
+        if (pathname === "/api/admin/session") {
+            if (request.method !== "GET") {
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
+            }
+
+            return handleAdminSession(request, env);
+        }
+
+        // ======================================
+        // ADMIN LOGOUT API
+        // ======================================
+
+        if (pathname === "/api/admin/logout") {
+            if (request.method !== "POST") {
+                return jsonResponse({
+                    success: false,
+                    message: "Method not allowed.",
+                }, 405);
+            }
+
+            return handleAdminLogout();
+        }
+
+        // ======================================
+        // UNKNOWN API ENDPOINT
+        // ======================================
+
+        if (pathname.startsWith("/api/")) {
+            return jsonResponse({
+                success: false,
+                message: "API endpoint not found.",
+            }, 404);
+        }
+
+        // ======================================
+        // REACT / VITE STATIC ASSETS
+        // ======================================
+
         if (env.ASSETS) {
             return env.ASSETS.fetch(request);
         }
 
-        return new Response("Static assets binding is not configured.", {
-            status: 500,
-        });
+        return new Response(
+            "Static assets binding is not configured.",
+            { status: 500 }
+        );
     },
 };

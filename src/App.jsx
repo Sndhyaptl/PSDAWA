@@ -22,6 +22,7 @@ import Dashboard from "./pages/admin/Dashboard";
 import Members from "./pages/admin/Members";
 import HelpDeskc from "./components/HelpDesk";
 import HelpDeskPage from "./pages/public/HelpDesk";
+import AdminLogin from "./pages/admin/AdminLogin";
 
 
 
@@ -57,32 +58,6 @@ function PlaceholderPage({ title, titleEn }) {
                 </div>
             </section>
         </>
-    );
-}
-
-function DemoLogin() {
-    const login = () => {
-        sessionStorage.setItem("psdawa-demo-auth", "true");
-        window.location.href = "/admin/dashboard";
-    };
-
-    return (
-        <div className="container py-5 text-center">
-
-            <h2>PSDAWA Admin Demo Login</h2>
-
-            <p className="text-muted">
-                Demonstration only. Not production authentication.
-            </p>
-
-            <button
-                className="btn-primary-custom"
-                onClick={login}
-            >
-                Enter Demo Admin
-            </button>
-
-        </div>
     );
 }
 
@@ -124,10 +99,7 @@ function AppRoutes() {
 
             {/* ADMIN LOGIN */}
 
-            <Route
-                path="/admin/login"
-                element={<DemoLogin />}
-            />
+            <Route path="/admin/login" element={<AdminLogin />} />
 
             {/* PROTECTED DEMO ADMIN */}
 
