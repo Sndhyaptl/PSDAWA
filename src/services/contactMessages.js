@@ -15,7 +15,9 @@ export const getContactMessages = async (cursor = "") => {
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-        throw new Error(result.message || "Unable to load contact messages.");
+        throw new Error(
+            result.message || "Unable to load contact messages."
+        );
     }
 
     return result;
