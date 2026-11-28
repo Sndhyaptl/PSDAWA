@@ -90,7 +90,7 @@ const validateContact = (data) => {
 
 async function handleContact(request, env) {
     // Check R2 binding
-    if (!env.CONTACT_STORAGE) {
+    if (!env.PADAWA_STORAGE) {
         return jsonResponse(
             {
                 success: false,
@@ -233,7 +233,7 @@ async function handleContact(request, env) {
 
     try {
         // Save one JSON file per contact submission
-        await env.CONTACT_STORAGE.put(
+        await env.PADAWA_STORAGE.put(
             objectKey,
             JSON.stringify(contactRecord, null, 2),
             {
