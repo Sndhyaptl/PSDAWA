@@ -445,3 +445,35 @@
     transform: none;
   }
 }
+
+
+/* Cloudflare API submission states */
+
+.contact-server-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 13px 16px;
+    margin-bottom: 20px;
+    color: #991b1b;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.contact-server-error svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.contact-submit-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.contact-submit-btn:disabled:hover {
+    transform: none;
+}
